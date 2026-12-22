@@ -59,10 +59,16 @@ func brightness(m image.Image) (pix []byte, stride int) {
 	return nil, 0
 }
 
+// Go 1.26 refuses some valid files that this decoder and Go 1.27 can read.
+const go126Limit = stdjpeg.UnsupportedError("luma/chroma subsampling ratio")
+
 // compare checks full size against the standard library and reduced sizes against lowpass.
 func compare(t *testing.T, name string, data []byte) (decoded bool) {
 	want, wantErr := stdjpeg.Decode(bytes.NewReader(data))
 	got, err := Decode(data, 1)
+	if err == nil && wantErr == go126Limit {
+		want, wantErr = got, nil
+	}
 	if (err == nil) != (wantErr == nil) {
 		t.Errorf("%s: error %v, standard library %v", name, err, wantErr)
 		return false
@@ -184,7 +190,7 @@ func FuzzDecode(f *testing.F) {
 		}
 		_, err = Decode(data, 1<<(s%3))
 		_, stdErr := stdjpeg.Decode(bytes.NewReader(data))
-		if (err == nil) != (stdErr == nil) && err != UnsupportedError("too many scans") {
+		if (err == nil) != (stdErr == nil) && err != UnsupportedError("too many scans") && stdErr != go126Limit {
 			t.Fatalf("error %v, standard library %v", err, stdErr)
 		}
 	})
